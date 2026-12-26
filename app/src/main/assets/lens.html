@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>City Lens</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;font-family:-apple-system,Roboto,sans-serif;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#05081a}
+#lbls{position:fixed;inset:0;overflow:hidden}
+.pl{--c:#6fe0ff;position:absolute;left:0;top:0;width:158px;box-sizing:border-box;display:none;align-items:center;gap:8px;padding:6px 9px;border-radius:14px;background:rgba(6,10,30,.66);border:1px solid rgba(255,255,255,.2);border-left:4px solid var(--c);box-shadow:0 0 14px -3px var(--c);text-shadow:0 0 8px var(--c)}
+.pl .ic{font-size:22px}.pl b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100px}.pl small{font-size:11px;opacity:.85;color:#dfe8ff;white-space:nowrap}
+.tx{min-width:0}
+#top{position:fixed;left:0;right:0;top:0;padding:10px 10px 0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#top::-webkit-scrollbar{display:none}
+.chip,.btn{flex:0 0 auto;padding:7px 13px;border-radius:999px;font-size:13px;background:rgba(6,10,30,.6);border:1px solid rgba(255,255,255,.22);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.chip.on{border-color:#ffd27a;box-shadow:0 0 12px -2px #ffd27a;text-shadow:0 0 8px #ffd27a}
+#st{position:fixed;left:12px;top:56px;font-size:12px;text-shadow:0 1px 6px #000;opacity:.92;max-width:60vw}
+#radar{position:fixed;right:10px;top:52px;width:96px;height:96px;border-radius:50%;background:rgba(6,10,30,.5);border:1px solid rgba(255,255,255,.2)}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:0 12px 18px;display:flex;justify-content:center;gap:10px}
+#card,#list{position:fixed;left:0;right:0;display:none;background:rgba(6,10,30,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid rgba(255,255,255,.25)}
+#card{bottom:0;padding:16px 16px 28px;border-radius:22px 22px 0 0}
+#card h2{margin:0 0 2px;font-size:20px}#card .m{opacity:.8;font-size:13px;margin-bottom:8px}#card .r{font-size:14px;margin:3px 0;opacity:.95}
+.go{display:inline-block;margin:10px 8px 0 0;padding:10px 16px;border-radius:12px;background:#2f6bff;color:#fff;text-decoration:none;font-size:14px;box-shadow:0 0 14px -2px #2f6bff}
+.go.g2{background:rgba(255,255,255,.14);box-shadow:none}
+#list{top:100px;bottom:0;overflow-y:auto;padding:8px 14px 90px}
+#list .hd{font-size:12px;opacity:.7;letter-spacing:2px;margin:6px 0 8px}
+.row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid rgba(255,255,255,.1)}
+.row .ic{font-size:22px}.row .t{flex:1;min-width:0}.row b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row small{opacity:.75}.row .dd{font-size:13px;color:#ffd27a;white-space:nowrap}
+#cam{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;background:#05081a;font-size:16px}
+</style></head>
+<body>
+<video id="v" autoplay playsinline muted></video>
+<div id="lbls"></div>
+<div id="top"></div>
+<div id="st">Starting…</div>
+<canvas id="radar" width="192" height="192"></canvas>
+<div id="list"></div>
+<div id="card"></div>
+<div id="bar"><button class="btn" id="bl">📋 List</button><button class="btn" id="br">◎ 1 km</button><button class="btn" id="bf">↔ 48°</button></div>
+<div id="cam">Camera permission is needed.<br>Allow Camera in Settings → Apps → City Lens, then reopen.</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},RAD=Math.PI/180;
+var W=innerWidth||360,H=innerHeight||800;addEventListener("resize",function(){W=innerWidth;H=innerHeight});
+var me=null,hd=0,el=0,gotOri=false,oriT=0,P=[],L=[],filt="all",RADS=[300,500,1000,2000],ri=2,fov=48,lastFetch=null,fetching=false,lastFetchT=0,msg="Waiting for GPS…",pool={};
+var CH=[["all","All"],["food","Food"],["shop","Shops"],["money","Money"],["health","Health"],["fuel","Fuel"],["stay","Stay"],["place","Places"]];
+var COL={food:"#ff9f43",shop:"#b79bff",money:"#7dffc4",health:"#ff6b81",fuel:"#ffd24a",stay:"#6fe0ff",place:"#8fb5ff"};
+function dist(a,b,c,d){var p=(c-a)*RAD,q=(d-b)*RAD,x=Math.pow(Math.sin(p/2),2)+Math.cos(a*RAD)*Math.cos(c*RAD)*Math.pow(Math.sin(q/2),2);return 12742000*Math.asin(Math.sqrt(x))}
+function bear(a,b,c,d){var y=Math.sin((d-b)*RAD)*Math.cos(c*RAD),x=Math.cos(a*RAD)*Math.sin(c*RAD)-Math.sin(a*RAD)*Math.cos(c*RAD)*Math.cos((d-b)*RAD);return(Math.atan2(y,x)/RAD+360)%360}
+function wrap(a){a%=360;return a>180?a-360:a<-180?a+360:a}
+function fd(m){return m<1000?Math.round(m/10)*10+" m":(m/1000).toFixed(1)+" km"}
+function cp(b){return["N","NE","E","SE","S","SW","W","NW"][Math.round(b/45)%8]}
+function cap(s){s=String(s).replace(/_/g," ");return s.charAt(0).toUpperCase()+s.slice(1)}
+function cat(t){var a=t.amenity,s=t.shop,u=t.tourism,l=t.leisure,m;
+ if(a){m={restaurant:["food","🍽️","Restaurant"],fast_food:["food","🍔","Fast food"],cafe:["food","☕","Cafe"],bar:["food","🍺","Bar"],pub:["food","🍺","Pub"],food_court:["food","🍱","Food court"],ice_cream:["food","🍦","Ice cream"],bank:["money","🏦","Bank"],atm:["money","🏧","ATM"],pharmacy:["health","💊","Pharmacy"],hospital:["health","🏥","Hospital"],clinic:["health","🩺","Clinic"],doctors:["health","🩺","Doctor"],dentist:["health","🦷","Dentist"],fuel:["fuel","⛽","Fuel station"],cinema:["place","🎬","Cinema"],theatre:["place","🎭","Theatre"],place_of_worship:["place","🛐","Place of worship"],marketplace:["shop","🧺","Market"],school:["place","🎓","School"],college:["place","🎓","College"],university:["place","🎓","University"],post_office:["place","📮","Post office"],police:["place","🚓","Police"],library:["place","📚","Library"]}[a];if(m)return m}
+ if(s){var e={supermarket:"🛒",convenience:"🛒",grocery:"🛒",greengrocer:"🥬",clothes:"👕",shoes:"👟",boutique:"👗",mobile_phone:"📱",electronics:"📱",computer:"💻",bakery:"🥖",jewelry:"💍",hairdresser:"💇",beauty:"💄",books:"📚",stationery:"✏️",furniture:"🛋️",hardware:"🔧",car_repair:"🔧",butcher:"🥩",sweets:"🍬",department_store:"🏬",mall:"🏬"}[s]||"🛍️";return["shop",e,s==="yes"?"Shop":cap(s)]}
+ if(u){var h={hotel:"🏨",hostel:"🛏️",guest_house:"🏡",motel:"🏨",apartment:"🏢"}[u];if(h)return["stay",h,cap(u)];return["place",{museum:"🏛️",gallery:"🖼️",viewpoint:"🌄",zoo:"🦁",theme_park:"🎢"}[u]||"🎯",cap(u)]}
+ if(l)return["place",l==="park"||l==="garden"?"🌳":"🏟️",cap(l)];return null}
+function parse(j){var o=[],seen={};(j.elements||[]).forEach(function(e){var t=e.tags||{},la=e.lat!=null?e.lat:(e.center&&e.center.lat),lo=e.lon!=null?e.lon:(e.center&&e.center.lon);if(la==null||lo==null)return;var c=cat(t);if(!c)return;var id=e.type+e.id;if(seen[id])return;seen[id]=1;o.push({id:id,la:la,lo:lo,n:t.name||t["name:en"]||c[2],k:c[0],e:c[1],t:c[2],tg:t})});return o}
+var EP=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+function query(la,lo,r){var a="(around:"+r+","+la+","+lo+")";return'[out:json][timeout:25];(nwr'+a+'[name][shop];nwr'+a+'[name][amenity~"^(restaurant|cafe|fast_food|bar|pub|food_court|ice_cream|bank|pharmacy|hospital|clinic|doctors|dentist|fuel|cinema|theatre|place_of_worship|marketplace|school|college|university|post_office|police|library)$"];nwr'+a+'[amenity=atm];nwr'+a+'[name][tourism~"^(hotel|hostel|guest_house|motel|apartment|attraction|museum|gallery|viewpoint|zoo|theme_park)$"];nwr'+a+'[name][leisure~"^(park|garden|sports_centre|stadium)$"];);out center 400;'}
+function load(){if(!me||fetching)return;fetching=true;msg="Loading places…";var r=Math.max(RADS[ri],500);lastFetch={la:me.la,lo:me.lo,r:r};tryEp(0,query(me.la,me.lo,r))}
+function tryEp(i,q){if(i>=EP.length){fetching=false;lastFetchT=Date.now()-27e4;msg="Places unavailable — check internet";return}
+ var ctl=new AbortController(),to=setTimeout(function(){ctl.abort()},22000);
+ fetch(EP[i]+"?data="+encodeURIComponent(q),{signal:ctl.signal}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){clearTimeout(to);P=parse(j);var keep={};P.forEach(function(p){keep[p.id]=1});for(var k in pool)if(!keep[k]){pool[k].el.remove();delete pool[k]}fetching=false;lastFetchT=Date.now();recalc()}).catch(function(){clearTimeout(to);tryEp(i+1,q)})}
+function recalc(){if(!me)return;P.forEach(function(p){p.d=dist(me.la,me.lo,p.la,p.lo);p.b=bear(me.la,me.lo,p.la,p.lo)});L=P.filter(function(p){return(filt==="all"||p.k===filt)&&p.d<=RADS[ri]}).sort(function(a,b){return a.d-b.d});msg=L.length+" places within "+fd(RADS[ri])}
+window.onLoc=function(la,lo,acc){me={la:la,lo:lo,acc:acc};recalc();if(!fetching&&(!lastFetch||dist(la,lo,lastFetch.la,lastFetch.lo)>.4*lastFetch.r||Date.now()-lastFetchT>3e5||RADS[ri]>lastFetch.r))load()};
+window.onOri=function(h,e){oriT=Date.now();if(!gotOri){gotOri=true;hd=h;el=e}else{hd=(hd+wrap(h-hd)*.2+360)%360;el+=(e-el)*.2}};
+// UI
+var top=$("top"),LB=$("lbls");
+CH.forEach(function(c){var b=document.createElement("button");b.className="chip"+(c[0]==="all"?" on":"");b.textContent=c[1];b.onclick=function(){filt=c[0];[].forEach.call(top.children,function(x){x.classList.remove("on")});b.classList.add("on");recalc()};top.appendChild(b)});
+$("br").onclick=function(){ri=(ri+1)%RADS.length;$("br").textContent="◎ "+fd(RADS[ri]);recalc()};
+$("bf").onclick=function(){fov=fov>=76?36:fov+4;$("bf").textContent="↔ "+fov+"°"};
+$("bl").onclick=function(){var l=$("list");if(l.style.display==="block"){l.style.display="none";return}$("card").style.display="none";l.style.display="block";fillList()};
+function fillList(){var l=$("list");l.innerHTML="";var h=document.createElement("div");h.className="hd";h.textContent="NEARBY · CITY LENS · NEW EYES ©";l.appendChild(h);L.slice(0,80).forEach(function(p){var r=document.createElement("div");r.className="row";r.innerHTML='<span class="ic"></span><div class="t"><b></b><small></small></div><span class="dd"></span>';r.querySelector(".ic").textContent=p.e;r.querySelector("b").textContent=p.n;r.querySelector("small").textContent=p.t;r.querySelector(".dd").textContent=fd(p.d)+" "+cp(p.b);r.onclick=function(){$("list").style.display="none";openCard(p)};l.appendChild(r)});if(!L.length){var e=document.createElement("div");e.className="row";e.textContent=msg;l.appendChild(e)}}
+function openCard(p){var c=$("card");c.innerHTML="";var h=document.createElement("h2");h.textContent=p.e+" "+p.n;c.appendChild(h);var m=document.createElement("div");m.className="m";m.textContent=p.t+" · "+fd(p.d)+" "+cp(p.b);c.appendChild(m);
+ var tg=p.tg,add=function(k,v){if(v){var d=document.createElement("div");d.className="r";d.textContent=k+" "+v;c.appendChild(d)}};
+ add("🕒",tg.opening_hours);add("📞",tg.phone||tg["contact:phone"]);add("📍",[tg["addr:housenumber"],tg["addr:street"],tg["addr:city"]].filter(Boolean).join(" "));
+ var a=document.createElement("a");a.className="go";a.href="https://www.google.com/maps/dir/?api=1&destination="+p.la+","+p.lo+"&travelmode=walking";a.textContent="🧭 Directions";c.appendChild(a);
+ var ph=tg.phone||tg["contact:phone"];if(ph){var t=document.createElement("a");t.className="go g2";t.href="tel:"+ph.replace(/[^+\d]/g,"");t.textContent="📞 Call";c.appendChild(t)}
+ var x=document.createElement("a");x.className="go g2";x.href="#";x.textContent="Close";x.onclick=function(ev){ev.preventDefault();c.style.display="none"};c.appendChild(x);c.style.display="block"}
+function make(p){var d=document.createElement("div");d.className="pl";d.style.setProperty("--c",COL[p.k]);d.innerHTML='<span class="ic"></span><div class="tx"><b></b><small></small></div>';d.querySelector(".ic").textContent=p.e;d.querySelector("b").textContent=p.n;d.onclick=function(){openCard(p)};LB.appendChild(d);return pool[p.id]={el:d,sm:d.querySelector("small"),d:-1,vis:false}}
+// radar
+var rc=$("radar").getContext("2d");
+function radar(){rc.clearRect(0,0,192,192);rc.strokeStyle="rgba(255,255,255,.3)";rc.lineWidth=2;rc.beginPath();rc.arc(96,96,60,0,6.3);rc.stroke();rc.fillStyle="rgba(255,210,122,.22)";rc.beginPath();rc.moveTo(96,96);rc.arc(96,96,90,(-90-fov/2)*RAD,(-90+fov/2)*RAD);rc.closePath();rc.fill();
+ L.slice(0,80).forEach(function(p){var r=Math.min(1,p.d/RADS[ri])*88,a=(wrap(p.b-hd)-90)*RAD;rc.fillStyle=COL[p.k];rc.beginPath();rc.arc(96+Math.cos(a)*r,96+Math.sin(a)*r,4,0,6.3);rc.fill()});rc.fillStyle="#fff";rc.beginPath();rc.arc(96,96,4,0,6.3);rc.fill()}
+// loop
+var lastSec=0;
+function frame(){requestAnimationFrame(frame);var now=Date.now();
+ if(now-lastSec>1000){lastSec=now;if(me&&!fetching&&now-lastFetchT>3e5)load();$("st").textContent=(me?"📍 ±"+Math.round(me.acc)+" m":"📍 no GPS")+(gotOri&&now-oriT<3000?"  🧭 "+cp(hd)+" "+Math.round(hd)+"°":"  🧭 no compass")+"\n"+msg;if($("list").style.display==="block")fillList()}
+ var ppd=W/fov,hy=H/2+el*ppd,shown={},boxes=[];
+ for(var i=0;i<L.length&&boxes.length<40;i++){var p=L[i],rel=wrap(p.b-hd);if(Math.abs(rel)>fov/2+9)continue;
+  var t=Math.min(1,p.d/RADS[ri]),s=.78+.32*(1-t),w=158*s,h=46*s,x=W/2+rel*ppd,y=hy-30+(1-t)*210;
+  for(var k=0;k<8;k++){var hit=false;for(var j=0;j<boxes.length;j++){var b=boxes[j];if(Math.abs(x-b.x)<(w+b.w)/2&&Math.abs(y-b.y)<(h+b.h)/2){hit=true;break}}if(!hit)break;y-=h+6}
+  boxes.push({x:x,y:y,w:w,h:h});var n=pool[p.id]||make(p);
+  if(!n.vis){n.el.style.display="flex";n.vis=true}
+  var dd=Math.round(p.d/10);if(dd!==n.d){n.d=dd;n.sm.textContent=fd(p.d)+" · "+p.t}
+  n.el.style.transform="translate("+(x-79)+"px,"+(y-23)+"px) scale("+s+")";n.el.style.zIndex=100-i;shown[p.id]=1}
+ for(var q in pool)if(!shown[q]&&pool[q].vis){pool[q].el.style.display="none";pool[q].vis=false}
+ radar()}
+navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false}).then(function(s){$("v").srcObject=s;$("v").play()}).catch(function(){$("cam").style.display="flex"});
+requestAnimationFrame(frame);
+window.__lens={get L(){return L},set hd(v){hd=v;gotOri=true},set fov(v){fov=v},parse:parse,dist:dist,bear:bear,cat:cat};
+})();
+</script></body></html>
