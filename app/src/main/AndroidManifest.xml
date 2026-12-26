@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-feature android:name="android.software.live_wallpaper" android:required="true" />
-    <application android:label="Earth World Clock" android:icon="@drawable/ic_launcher">
-        <service android:name=".ClockWallpaperService" android:exported="true"
-            android:permission="android.permission.BIND_WALLPAPER" android:label="Earth World Clock">
-            <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
-            <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper" />
-        </service>
-        <activity android:name=".SettingsActivity" android:exported="true" android:label="Earth World Clock">
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <application android:label="City Lens" android:icon="@drawable/ic_lens">
+        <activity android:name=".LensActivity" android:exported="true"
+            android:screenOrientation="portrait" android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
     </application>
